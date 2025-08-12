@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OBT — SimuLang Preview (Standalone)</title>
+  <style>
+    :root{
+      --bg:#ffffff; --fg:#111827; --muted:#6b7280; --card:#f9fafb; --border:#e5e7eb;
+      --blue:#3b82f6; --red:#ef4444; --emerald:#10b981; --black:#111827; --rosebg:#ffe4e6; --bluebg:#dbeafe; --emdbg:#d1fae5; --graybg:#e5e7eb;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,"Noto Sans",Helvetica,Arial;
+      background:var(--bg); color:var(--fg);
+    }
+    .wrap{max-width:1200px; margin:0 auto; padding:16px; display:grid; gap:24px; grid-template-columns: 1fr; }
+    @media (min-width: 1024px){ .wrap{ grid-template-columns: 2fr 1fr; } }
+
+    h1{margin:0 0 6px; font-weight:800; letter-spacing:-0.02em}
+    .sub{color:var(--muted); font-size:12px}
+
+    .card{background:#fff; border:1px solid var(--border); border-radius:16px; box-shadow:0 1px 2px rgba(0,0,0,.04); padding:16px}
+    .card h2{margin:0 0 10px; font-size:16px}
+    .row{display:flex; gap:24px; align-items:flex-end; height:220px}
+    .bar{width:72px; display:flex; flex-direction:column; align-items:center}
+    .bar .label{font-size:11px; margin-bottom:6px; color:var(--muted)}
+    .bar .val{font-size:11px; margin-top:6px}
+    .bar .col{width:48px; border-radius:12px 12px 0 0}
+    .bluebg{background:var(--bluebg)}
+    .rosebg{background:var(--rosebg)}
+    .graybg{background:var(--graybg)}
+    .emdbg{background:var(--emdbg)}
+    canvas{display:block; width:100%; border:1px solid var(--border); border-radius:12px}
+
+    .controls .btns{display:flex; gap:8px; flex-wrap:wrap}
+    .btn{border:0; border-radius:12px; color:#fff; padding:10px 14px; font-size:13px; cursor:pointer}
+    .btn.start{background:#059669} .btn.pause{background:#d97706} .btn.reset{background:#374151}
+    .slider{margin-top:10px}
+    .slider label{display:flex; justify-content:space-between; font-size:12px; color:var(--muted)}
+    .slider input{width:100%}
+    .note{font-size:12px; color:var(--muted); line-height:1.5}
+    .legend{display:flex; gap:18px; font-size:12px; color:var(--fg); margin-top:8px}
+    .dot{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle}
+    .dot.blue{background:var(--blue)} .dot.black{background:var(--black)} .dot.red{background:var(--red)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div>
+      <header style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
+        <h1>OBT — SimuLang Preview</h1>
+        <div class="sub">coherence-driven intention control loop</div>
+      </header>
+
+      <div class="card">
+        <h2>State Bars</h2>
+        <div class="row" id="barsRow">
+          <div class="bar">
+            <div class="label">Psi.plus</div>
+            <div id="barPlus" class="col bluebg" style="height:50%"></div>
+            <div id="valPlus" class="val">—</div>
+          </div>
+          <div class="bar">
+            <div class="label">Psi.minus</div>
+            <div id="barMinus" class="col rosebg" style="height:50%"></div>
+            <div id="valMinus" class="val">—</div>
+          </div>
+          <div class="bar">
+            <div class="label">u</div>
+            <div id="barU" class="col graybg" style="height:50%"></div>
+            <div id="valU" class="val">—</div>
+          </div>
+          <div class="bar">
+            <div class="label">C</div>
+            <div id="barC" class="col emdbg" style="height:50%"></div>
+            <div id="valC" class="val">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Time Series</h2>
+        <canvas id="chart" width="800" height="240"></canvas>
+        <div class="legend">
+          <span><i class="dot blue"></i>C (0..1)</span>
+          <span><i class="dot black"></i>u (squashed)</span>
+          <span><i class="dot red"></i>gap (auto)</span>
+        </div>
+      </div>
+    </div>
+
+    <aside class="controls">
+      <div class="card">
+        <h2>Simulation</h2>
+        <div class="btns">
+          <button class="btn start" id="btnStart">Start</button>
+          <button class="btn pause" id="btnPause">Pause</button>
+          <button class="btn reset" id="btnReset">Reset</button>
+        </div>
+        <div class="slider">
+          <label>Tick (ms) <span id="labTick">30</span></label>
+          <input id="inTick" type="range" min="10" max="200" value="30" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Parameters</h2>
+        <div class="slider">
+          <label>lambda (regularization) <span id="labLambda">10</span></label>
+          <input id="inLambda" type="range" min="0" max="40" step="1" value="10" />
+        </div>
+        <div class="slider">
+          <label>gamma (grad gain) <span id="labGamma">1.0</span></label>
+          <input id="inGamma" type="range" min="0" max="5" step="0.1" value="1" />
+        </div>
+        <div class="slider">
+          <label>Gplus <span id="labGplus">1.0</span></label>
+          <input id="inGplus" type="range" min="-5" max="5" step="0.1" value="1" />
+        </div>
+        <div class="slider">
+          <label>Gminus <span id="labGminus">1.0</span></label>
+          <input id="inGminus" type="range" min="-5" max="5" step="0.1" value="1" />
+        </div>
+        <div class="slider">
+          <label>eta (control step) <span id="labEta">1.0</span></label>
+          <input id="inEta" type="range" min="0" max="5" step="0.1" value="1" />
+        </div>
+        <div class="slider">
+          <label>snapStrength <span id="labSnap">0.25</span></label>
+          <input id="inSnap" type="range" min="0" max="0.5" step="0.01" value="0.25" />
+        </div>
+      </div>
+
+      <div class="card note">
+        <h2 style="margin-bottom:6px;font-size:14px;color:var(--fg);">Notes</h2>
+        <ul style="margin:0 0 0 16px; padding:0; list-style:disc;">
+          <li>Ψ.plus / Ψ.minus converge as coherence rises.</li>
+          <li>u(t) updates: <code>u += eta * (gap + (1 - C) - lambda)</code>.</li>
+          <li>Snap-to-coherence contracts the chirality gap by <code>snapStrength</code> each step.</li>
+          <li>D<sub>0</sub> nudge perturbs phase periodically to emulate exploring potentiality.</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // -------------------- State --------------------
+    let psiPlus = 1, psiMinus = 1, phase = 0, u = 0, C = 0;
+    let running = false, tickMs = 30, tHandle = null, tCounter = 0;
+
+    // Parameters
+    let lambda = 10, gamma = 1, Gplus = 1, Gminus = 1, eta = 1, snapStrength = 0.25;
+
+    // History
+    const histC = [], histU = [], histGap = [];
+    function trimPush(arr, v, maxLen = 240){ arr.push(v); if(arr.length > maxLen) arr.shift(); }
+
+    // -------------------- Helpers (OBT Surrogates) --------------------
+    function coherenceChiral(plus, minus, jCount = 8, kCount = 8){
+      // 𝓒_χ surrogate = sum |plus - minus|^2 / sum(|plus|^2 + |minus|^2), then invert to [0..1]
+      let num = 0, den = 0;
+      for(let j=1;j<=jCount;j++){
+        const align = 1; // placeholder for e^{iφ_j}
+        for(let k=1;k<=kCount;k++){
+          const delta = plus - align*minus;
+          num += delta*delta;
+          den += plus*plus + minus*minus;
+        }
+      }
+      if(den <= 1e-9) den = 1;
+      const incoh = num / den; // 0..∞ (but here ~0..1)
+      const Cval = 1 - Math.max(0, Math.min(1, incoh));
+      return Cval;
+    }
+
+    function projectToCoherence(plus, minus){
+      const gap = plus - minus;
+      const step = snapStrength * gap;
+      return { plus: plus - step, minus: minus + step };
+    }
+
+    function adjointSignal(Cval, plus, minus){
+      const gap = plus - minus;
+      const incoh = 1 - Cval; // want smaller
+      const g = gap + incoh - lambda; // surrogate ⟨Λ,GΨ⟩ - λ
+      return g;
+    }
+
+    function applyIntention(plus, minus, uval){
+      return { plus: plus + uval * Gplus, minus: minus - uval * Gminus };
+    }
+
+    function D0Nudge(phase, t){
+      return (t % 7 === 0) ? phase + 1 : phase;
+    }
+
+    // -------------------- Simulation Step --------------------
+    function step(){
+      // 1) measure coherence
+      const C1 = coherenceChiral(psiPlus, psiMinus);
+
+      // 2) snap to coherence
+      const proj = projectToCoherence(psiPlus, psiMinus);
+
+      // 3) adjoint-like signal
+      const g = adjointSignal(C1, proj.plus, proj.minus);
+
+      // 4) control update (clamped)
+      let uNew = u + eta * g;
+      uNew = Math.max(-100, Math.min(100, uNew));
+
+      // 5) apply intention
+      const applied = applyIntention(proj.plus, proj.minus, uNew);
+
+      // 6) D0 nudge
+      phase = D0Nudge(phase, tCounter);
+
+      // 7) recompute coherence on updated state
+      const C2 = coherenceChiral(applied.plus, applied.minus);
+
+      // commit
+      psiPlus = applied.plus; psiMinus = applied.minus; u = uNew; C = C2;
+      tCounter++;
+
+      // update UI
+      drawBars();
+      drawChart();
+
+      // schedule next
+      tHandle = setTimeout(()=>{ if(running) step(); }, tickMs);
+    }
+
+    // -------------------- UI Updates --------------------
+    const elBarPlus = document.getElementById('barPlus');
+    const elBarMinus = document.getElementById('barMinus');
+    const elBarU = document.getElementById('barU');
+    const elBarC = document.getElementById('barC');
+    const elValPlus = document.getElementById('valPlus');
+    const elValMinus = document.getElementById('valMinus');
+    const elValU = document.getElementById('valU');
+    const elValC = document.getElementById('valC');
+
+    function drawBars(){
+      const maxMag = Math.max(1, Math.abs(psiPlus), Math.abs(psiMinus));
+      const hPlus = 100 * (psiPlus / maxMag);
+      const hMinus = 100 * (psiMinus / maxMag);
+      const hU = 50 + 50 * Math.tanh(u / 20);
+      const hC = 100 * C;
+
+      elBarPlus.style.height = Math.max(0, hPlus) + '%';
+      elBarMinus.style.height = Math.max(0, hMinus) + '%';
+      elBarU.style.height = Math.max(0, hU) + '%';
+      elBarC.style.height = Math.max(0, hC) + '%';
+
+      elValPlus.textContent = psiPlus.toFixed(3);
+      elValMinus.textContent = psiMinus.toFixed(3);
+      elValU.textContent = u.toFixed(3);
+      elValC.textContent = C.toFixed(3);
+
+      // push history
+      trimPush(histC, C);
+      trimPush(histU, u);
+      trimPush(histGap, psiPlus - psiMinus);
+    }
+
+    const canvas = document.getElementById('chart');
+    const ctx = canvas.getContext('2d');
+
+    function drawChart(){
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0,0,W,H);
+
+      // grid
+      ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1;
+      for(let i=0;i<=5;i++){ const y = (i/5)*H; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+      // series drawer
+      function drawSeries(series, stroke, yScale){
+        if(series.length<2) return;
+        ctx.beginPath(); ctx.strokeStyle = stroke; ctx.lineWidth = 2;
+        const n = series.length;
+        let min = yScale ? 0 : Math.min.apply(null, series);
+        let max = yScale ? 1 : Math.max.apply(null, series);
+        if(max === min){ min -= 1; max += 1; }
+        function norm(v){ return yScale ? yScale(v) : (v - min) / (max - min); }
+        for(let i=0;i<n;i++){
+          const x = (i/(n-1))*(W-10)+5;
+          const y = H - 5 - norm(series[i])*(H-10);
+          if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        }
+        ctx.stroke();
+      }
+
+      // C (blue) 0..1
+      drawSeries(histC, '#3b82f6', v=>v);
+
+      // u (black) squashed
+      const squash = v => 0.5 + 0.5 * Math.tanh(v/20);
+      drawSeries(histU.map(squash), '#111827');
+
+      // gap (red) auto-scale
+      drawSeries(histGap, '#ef4444');
+    }
+
+    // -------------------- Controls --------------------
+    document.getElementById('btnStart').onclick = () => {
+      if(!running){ running = true; step(); }
+    };
+    document.getElementById('btnPause').onclick = () => {
+      running = false; if(tHandle) clearTimeout(tHandle);
+    };
+    document.getElementById('btnReset').onclick = () => {
+      running = false; if(tHandle) clearTimeout(tHandle);
+      psiPlus = 1; psiMinus = 1; phase = 0; u = 0; C = 0; tCounter = 0;
+      histC.length = 0; histU.length = 0; histGap.length = 0;
+      drawBars(); drawChart();
+    };
+
+    // Sliders
+    const inTick = document.getElementById('inTick');
+    const labTick = document.getElementById('labTick');
+    inTick.oninput = e => { tickMs = parseInt(e.target.value,10); labTick.textContent = tickMs; };
+
+    const inLambda = document.getElementById('inLambda');
+    const labLambda = document.getElementById('labLambda');
+    inLambda.oninput = e => { lambda = parseFloat(e.target.value); labLambda.textContent = lambda.toFixed(0); };
+
+    const inGamma = document.getElementById('inGamma');
+    const labGamma = document.getElementById('labGamma');
+    inGamma.oninput = e => { gamma = parseFloat(e.target.value); labGamma.textContent = gamma.toFixed(1); };
+
+    const inGplus = document.getElementById('inGplus');
+    const labGplus = document.getElementById('labGplus');
+    inGplus.oninput = e => { Gplus = parseFloat(e.target.value); labGplus.textContent = Gplus.toFixed(1); };
+
+    const inGminus = document.getElementById('inGminus');
+    const labGminus = document.getElementById('labGminus');
+    inGminus.oninput = e => { Gminus = parseFloat(e.target.value); labGminus.textContent = Gminus.toFixed(1); };
+
+    const inEta = document.getElementById('inEta');
+    const labEta = document.getElementById('labEta');
+    inEta.oninput = e => { eta = parseFloat(e.target.value); labEta.textContent = eta.toFixed(1); };
+
+    const inSnap = document.getElementById('inSnap');
+    const labSnap = document.getElementById('labSnap');
+    inSnap.oninput = e => { snapStrength = parseFloat(e.target.value); labSnap.textContent = snapStrength.toFixed(2); };
+
+    // initial paint
+    drawBars(); drawChart();
+  </script>
+</body>
+</html>
